@@ -319,7 +319,7 @@
     .workspace {
       flex: 1;
       display: grid;
-      grid-template-columns: 245px 1fr 295px;
+      grid-template-columns: 245px 1fr 305px;
       min-height: 0;
     }
 
@@ -499,7 +499,7 @@
 
     .prop-row {
       display: grid;
-      grid-template-columns: 64px 1fr auto;
+      grid-template-columns: 68px 1fr auto;
       align-items: center;
       gap: 6px;
       font-size: 12px;
@@ -508,6 +508,35 @@
     .prop-row input[type="range"] {
       width: 100%;
       accent-color: var(--accent);
+    }
+
+    .dimension-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 6px;
+    }
+
+    .dimension-box {
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+      font-size: 11px;
+      color: var(--muted);
+    }
+
+    .dimension-box input {
+      width: 100%;
+      padding: 5px 7px;
+      font-size: 12px;
+    }
+
+    .inline-check {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 11px;
+      color: var(--muted);
+      cursor: pointer;
     }
 
     .kf-btn {
@@ -766,7 +795,7 @@
     <div class="home-hero">
       <div class="hero-text">
         <h1>Create &amp; Sync Your Video</h1>
-        <p>Start a new project with images, unlimited overlays, keyframe curves, transitions, and music—automatically synced and saved whenever you save or export.</p>
+        <p>Start a new project with images, unlimited overlays, custom fonts, keyframe curves, transitions, and music—automatically synced and saved whenever you save or export.</p>
       </div>
       <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
         <select id="newProjectAspect" title="Aspect Ratio">
@@ -826,6 +855,7 @@
           </div>
           <input type="file" id="imgInput" accept="image/*" multiple />
           <input type="file" id="audioInput" accept="audio/*" multiple />
+          <input type="file" id="fontInput" accept=".ttf,.otf,.woff,.woff2,font/*" />
           <div id="layerList" style="display:flex;flex-direction:column;gap:7px;"></div>
         </div>
       </div>
@@ -893,6 +923,14 @@
   <script>
     const STORAGE_KEY = 'ultra_video_editor_projects_v1';
 
+    const FONT_PRESETS = [
+      { label: 'Sans Clean', value: 'system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif' },
+      { label: 'Serif Classic', value: 'Georgia, "Times New Roman", Times, serif' },
+      { label: 'Monospace Code', value: 'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace' },
+      { label: 'Impact Display', value: 'Impact, Haettenschweiler, "Arial Narrow Bold", sans-serif' },
+      { label: 'Comic / Playful', value: '"Comic Sans MS", "Chalkboard SE", cursive, sans-serif' }
+    ];
+
     const EASINGS = {
       linear: t => t,
       easeIn: t => t * t * t,
@@ -909,6 +947,7 @@
 
     const imageCache = new Map();
     const audioBufferCache = new Map();
+    const customFontRegistry = new Map(); // fontFamilyName -> cssFontString
 
     let state = createBlankProject('Untitled Video', 1280, 720);
     let savedProjects = loadAllProjects();
@@ -945,6 +984,13 @@
 
     function getLabelWidth() {
       return window.innerWidth <= 820 ? 84 : 104;
+    }
+
+    function resolveFontFamily(layer) {
+      if (layer.customFontName && customFontRegistry.has(layer.customFontName)) {
+        return customFontRegistry.get(layer.customFontName);
+      }
+      return layer.fontFamily || FONT_PRESETS[0].value;
     }
 
     /* ==================== NAVIGATION & PROJECT SYNC ==================== */
@@ -984,7 +1030,6 @@
       state.exporting = false;
       stopAllAudio();
 
-      // Rehydrate cached images & audio buffers
       state.layers.forEach(layer => {
         if (layer.type === 'image' && layer.assetKey && imageCache.has(layer.assetKey)) {
           layer.img = imageCache.get(layer.assetKey);
@@ -1037,9 +1082,7 @@
 
       try {
         localStorage.setItem(STORAGE_KEY, JSON.stringify(savedProjects));
-      } catch (_) {
-        // Ignore quota limits if large state
-      }
+      } catch (_) {}
 
       const timeStr = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
       const statusEl = document.getElementById('saveStatus');
@@ -1147,7 +1190,7 @@
       }
     }
 
-    /* ==================== MEDIA & LAYER CREATION ==================== */
+    /* ==================== MEDIA, RESIZING & CUSTOM FONT CREATION ==================== */
     document.getElementById('imgInput').addEventListener('change', (e) => {
       Array.from(e.target.files).forEach((file, idx) => {
         const assetKey = 'img_' + uid();
@@ -1160,12 +1203,20 @@
             (state.height * 0.72) / img.height,
             1
           );
+          const initW = Math.max(16, Math.round(img.width * fitScale));
+          const initH = Math.max(16, Math.round(img.height * fitScale));
+
           const layer = {
             id: uid(),
             assetKey,
             type: 'image',
             name: file.name,
             img,
+            naturalWidth: img.width,
+            naturalHeight: img.height,
+            customWidth: initW,
+            customHeight: initH,
+            lockAspect: true,
             start: Math.min(state.currentTime + idx * 0.4, Math.max(0, state.duration - 1)),
             duration: Math.min(4, state.duration),
             transitionIn: 'fade',
@@ -1175,7 +1226,7 @@
             props: {
               x: state.width / 2,
               y: state.height / 2,
-              scale: Number(fitScale.toFixed(2)),
+              scale: 1,
               rotation: 0,
               opacity: 1
             },
@@ -1198,6 +1249,8 @@
         text: 'ULTRA VIDEO',
         color: '#ffffff',
         fontSize: Math.round(Math.min(state.width, state.height) * 0.08),
+        fontFamily: FONT_PRESETS[0].value,
+        customFontName: '',
         start: state.currentTime,
         duration: Math.min(4, Math.max(1, state.duration - state.currentTime)),
         transitionIn: 'slideUp',
@@ -1216,6 +1269,76 @@
       state.layers.push(layer);
       selectItem(layer.id, 'layer');
       persistProjectToStorage(false);
+    }
+
+    document.getElementById('fontInput').addEventListener('change', async (e) => {
+      const file = e.target.files[0];
+      const layer = getSelectedLayer();
+      if (!file || !layer || layer.type !== 'text') return;
+
+      try {
+        const cleanFontName = 'UltraFont_' + uid();
+        const arrayBuf = await file.arrayBuffer();
+        const fontFace = new FontFace(cleanFontName, arrayBuf);
+        await fontFace.load();
+        document.fonts.add(fontFace);
+
+        const cssValue = `"${cleanFontName}", ${FONT_PRESETS[0].value}`;
+        customFontRegistry.set(cleanFontName, cssValue);
+        layer.customFontName = cleanFontName;
+        layer.fontFamily = cssValue;
+        renderFrame();
+        renderInspector();
+        persistProjectToStorage(false);
+      } catch (_) {
+        alert('Could not load that font file. Try a valid .ttf, .otf, .woff, or .woff2 file.');
+      }
+      e.target.value = '';
+    });
+
+    function applyCustomFontName(rawName) {
+      const layer = getSelectedLayer();
+      if (!layer || layer.type !== 'text') return;
+      const trimmed = (rawName || '').trim();
+      layer.fontFamily = trimmed ? `"${trimmed}", ${FONT_PRESETS[0].value}` : FONT_PRESETS[0].value;
+      layer.customFontName = '';
+      renderFrame();
+    }
+
+    function updateImageDimensions(axis, newVal) {
+      const layer = getSelectedLayer();
+      if (!layer || layer.type !== 'image') return;
+      const val = Math.max(8, Number(newVal) || 8);
+      const ratio = (layer.naturalHeight || layer.customHeight || 100) / (layer.naturalWidth || layer.customWidth || 100);
+
+      if (axis === 'width') {
+        layer.customWidth = val;
+        if (layer.lockAspect) {
+          layer.customHeight = Math.max(8, Math.round(val * ratio));
+        }
+      } else {
+        layer.customHeight = val;
+        if (layer.lockAspect) {
+          layer.customWidth = Math.max(8, Math.round(val / (ratio || 1)));
+        }
+      }
+      renderFrame();
+      renderInspector();
+    }
+
+    function resetImageDimensions() {
+      const layer = getSelectedLayer();
+      if (!layer || layer.type !== 'image') return;
+      const fitScale = Math.min(
+        (state.width * 0.72) / (layer.naturalWidth || 100),
+        (state.height * 0.72) / (layer.naturalHeight || 100),
+        1
+      );
+      layer.customWidth = Math.max(16, Math.round((layer.naturalWidth || 100) * fitScale));
+      layer.customHeight = Math.max(16, Math.round((layer.naturalHeight || 100) * fitScale));
+      layer.props.scale = 1;
+      renderFrame();
+      renderInspector();
     }
 
     document.getElementById('audioInput').addEventListener('change', async (e) => {
@@ -1325,23 +1448,33 @@
         ctx.scale(scale, scale);
 
         if (layer.type === 'image' && layer.img) {
-          ctx.drawImage(layer.img, -layer.img.width / 2, -layer.img.height / 2);
+          const drawW = layer.customWidth || layer.img.width;
+          const drawH = layer.customHeight || layer.img.height;
+          ctx.drawImage(layer.img, -drawW / 2, -drawH / 2, drawW, drawH);
+
+          if (!state.exporting && state.selectedType === 'layer' && state.selectedId === layer.id) {
+            ctx.strokeStyle = '#6366f1';
+            ctx.lineWidth = 3 / Math.max(scale, 0.2);
+            ctx.strokeRect(-drawW / 2, -drawH / 2, drawW, drawH);
+          }
         } else if (layer.type === 'text') {
-          ctx.font = `bold ${layer.fontSize}px system-ui, sans-serif`;
-          ctx.fillStyle = layer.color;
+          const fontSize = layer.fontSize || 64;
+          const fontFamily = resolveFontFamily(layer);
+          ctx.font = `bold ${fontSize}px ${fontFamily}`;
+          ctx.fillStyle = layer.color || '#ffffff';
           ctx.textAlign = 'center';
           ctx.textBaseline = 'middle';
           ctx.shadowColor = 'rgba(0,0,0,0.75)';
           ctx.shadowBlur = 12;
-          ctx.fillText(layer.text, 0, 0);
-        }
+          ctx.fillText(layer.text || '', 0, 0);
 
-        if (!state.exporting && state.selectedType === 'layer' && state.selectedId === layer.id) {
-          ctx.strokeStyle = '#6366f1';
-          ctx.lineWidth = 3 / Math.max(scale, 0.2);
-          const w = layer.type === 'image' && layer.img ? layer.img.width : ctx.measureText(layer.text || '').width + 40;
-          const h = layer.type === 'image' && layer.img ? layer.img.height : (layer.fontSize || 48) + 24;
-          ctx.strokeRect(-w / 2, -h / 2, w, h);
+          if (!state.exporting && state.selectedType === 'layer' && state.selectedId === layer.id) {
+            ctx.strokeStyle = '#6366f1';
+            ctx.lineWidth = 3 / Math.max(scale, 0.2);
+            const w = ctx.measureText(layer.text || '').width + 40;
+            const h = fontSize + 24;
+            ctx.strokeRect(-w / 2, -h / 2, w, h);
+          }
         }
 
         ctx.restore();
@@ -1450,7 +1583,6 @@
       state.exporting = true;
       state.currentTime = 0;
 
-      // Sync project state automatically on export
       persistProjectToStorage(false);
 
       const btn = document.getElementById('exportBtn');
@@ -1678,24 +1810,64 @@
       }
 
       if (!layer) {
-        body.innerHTML = `<div style="color:var(--muted);font-size:12px;text-align:center;margin-top:24px;">Select an image, text overlay, or audio track to edit keyframes, easing curves, and transitions.</div>`;
+        body.innerHTML = `<div style="color:var(--muted);font-size:12px;text-align:center;margin-top:24px;">Select an image, text overlay, or audio track to edit size, custom font, keyframes, and transitions.</div>`;
         return;
       }
 
       const localT = Number((state.currentTime - layer.start).toFixed(2));
       const hasKf = p => layer.keyframes[p].some(k => Math.abs(k.t - localT) < 0.08);
 
-      body.innerHTML = `
-        ${layer.type === 'text' ? `
+      const imageResizeHtml = layer.type === 'image' ? `
         <div class="prop-group">
-          <h4>Text</h4>
-          <input type="text" value="${escapeHtml(layer.text)}" oninput="updateLayerMeta('text', this.value)" />
+          <h4>Image Size (px)</h4>
+          <div class="dimension-grid">
+            <label class="dimension-box">Width
+              <input type="number" min="8" max="4096" value="${layer.customWidth || (layer.img ? layer.img.width : 200)}" onchange="updateImageDimensions('width', this.value)" />
+            </label>
+            <label class="dimension-box">Height
+              <input type="number" min="8" max="4096" value="${layer.customHeight || (layer.img ? layer.img.height : 200)}" onchange="updateImageDimensions('height', this.value)" />
+            </label>
+          </div>
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
+            <label class="inline-check">
+              <input type="checkbox" ${layer.lockAspect !== false ? 'checked' : ''} onchange="updateLayerMeta('lockAspect', this.checked)" />
+              Lock aspect ratio
+            </label>
+            <button type="button" style="padding:4px 8px;font-size:11px;" onclick="resetImageDimensions()">Reset</button>
+          </div>
+        </div>
+      ` : '';
+
+      const textEditHtml = layer.type === 'text' ? `
+        <div class="prop-group">
+          <h4>Text &amp; Custom Font</h4>
+          <input type="text" value="${escapeHtml(layer.text || '')}" placeholder="Type text..." oninput="updateLayerMeta('text', this.value)" />
           <div class="prop-row">
-            <span>Color</span>
-            <input type="color" value="${layer.color}" oninput="updateLayerMeta('color', this.value)" />
+            <span>Size (px)</span>
+            <input type="range" min="14" max="240" step="2" value="${layer.fontSize || 64}" oninput="updateLayerMeta('fontSize', +this.value)" />
+            <span>${layer.fontSize || 64}</span>
+          </div>
+          <div class="prop-row">
+            <span>Font Style</span>
+            <select onchange="updateLayerMeta('fontFamily', this.value)">
+              ${FONT_PRESETS.map(f => `<option value="${escapeHtml(f.value)}" ${layer.fontFamily === f.value ? 'selected' : ''}>${escapeHtml(f.label)}</option>`).join('')}
+              ${layer.customFontName ? `<option value="${escapeHtml(layer.fontFamily)}" selected>Custom: ${escapeHtml(layer.customFontName)}</option>` : ''}
+            </select>
             <span></span>
           </div>
-        </div>` : ''}
+          <input type="text" placeholder="Type any font name (e.g. Arial, Courier New)" onchange="applyCustomFontName(this.value)" />
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
+            <button type="button" style="flex:1;padding:5px 8px;font-size:11px;" onclick="document.getElementById('fontInput').click()">📁 Upload Font (.ttf/.woff)</button>
+            <label style="display:flex;align-items:center;gap:5px;font-size:11px;color:var(--muted);">Color
+              <input type="color" value="${layer.color || '#ffffff'}" oninput="updateLayerMeta('color', this.value)" />
+            </label>
+          </div>
+        </div>
+      ` : '';
+
+      body.innerHTML = `
+        ${imageResizeHtml}
+        ${textEditHtml}
 
         <div class="prop-group">
           <h4>Keyframes (◆)</h4>
@@ -1794,6 +1966,9 @@
       if (key === 'easing') {
         Object.values(layer.keyframes).forEach(list => list.forEach(k => k.easing = val));
         drawGraphCurve(val);
+      }
+      if (key === 'fontFamily') {
+        layer.customFontName = '';
       }
       renderFrame();
       renderTimeline();
