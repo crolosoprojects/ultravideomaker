@@ -1,0 +1,1231 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>StudioFlow — Browser Video & Keyframe Editor</title>
+  <style>
+    :root {
+      --bg-dark: #0f1117;
+      --bg-panel: #181b24;
+      --bg-card: #222634;
+      --border: #2e3446;
+      --accent: #6366f1;
+      --accent-hover: #4f46e5;
+      --accent-2: #10b981;
+      --danger: #ef4444;
+      --warn: #f59e0b;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: system-ui, -apple-system, sans-serif; }
+    body {
+      background: var(--bg-dark);
+      color: var(--text);
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      user-select: none;
+    }
+
+    /* Top Header */
+    header {
+      height: 48px;
+      background: var(--bg-panel);
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 14px;
+      gap: 10px;
+    }
+    .brand { font-weight: 700; font-size: 15px; display: flex; align-items: center; gap: 8px; }
+    .brand span { background: var(--accent); padding: 2px 7px; border-radius: 5px; font-size: 11px; }
+    .toolbar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    button, select, input[type="number"], input[type="text"] {
+      background: var(--bg-card);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 5px 10px;
+      font-size: 12px;
+      cursor: pointer;
+    }
+    button:hover { border-color: var(--accent); }
+    button.primary { background: var(--accent); border-color: var(--accent); font-weight: 600; }
+    button.primary:hover { background: var(--accent-hover); }
+    button.success { background: var(--accent-2); border-color: var(--accent-2); color: #052e16; font-weight: 700; }
+    button.danger { border-color: var(--danger); color: #fca5a5; }
+    input[type="file"] { display: none; }
+
+    /* Main Workspace Grid */
+    .workspace {
+      flex: 1;
+      display: grid;
+      grid-template-columns: 260px 1fr 300px;
+      min-height: 0;
+    }
+
+    /* Panels */
+    .panel {
+      background: var(--bg-panel);
+      border-right: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      min-height: 0;
+    }
+    .panel.right { border-right: none; border-left: 1px solid var(--border); }
+    .panel-header {
+      padding: 10px 12px;
+      font-size: 12px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--muted);
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .panel-body { flex: 1; overflow-y: auto; padding: 10px; display: flex; flex-direction: column; gap: 8px; }
+
+    /* Layer List */
+    .layer-item {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 8px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      cursor: pointer;
+    }
+    .layer-item.active { border-color: var(--accent); background: #262b3d; }
+    .layer-meta { display: flex; flex-direction: column; overflow: hidden; }
+    .layer-title { font-size: 12px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .layer-sub { font-size: 10px; color: var(--muted); }
+    .layer-btns { display: flex; gap: 3px; }
+    .layer-btns button { padding: 2px 6px; font-size: 11px; }
+
+    /* Center Viewport */
+    .viewport {
+      background: #090a0f;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 12px;
+      position: relative;
+      min-width: 0;
+    }
+    .canvas-wrap {
+      position: relative;
+      box-shadow: 0 12px 40px rgba(0,0,0,0.65);
+      border: 1px solid var(--border);
+      background: #000;
+      max-width: 100%;
+      max-height: calc(100% - 44px);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    canvas#previewCanvas {
+      max-width: 100%;
+      max-height: 50vh;
+      display: block;
+      cursor: grab;
+    }
+    canvas#previewCanvas:active { cursor: grabbing; }
+    .transport {
+      margin-top: 10px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      background: var(--bg-panel);
+      padding: 6px 12px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+    }
+    .timecode { font-family: monospace; font-size: 13px; color: var(--accent-2); min-width: 110px; text-align: center; }
+
+    /* Inspector Form */
+    .prop-group {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 8px;
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+    }
+    .prop-group h4 { font-size: 11px; color: var(--muted); text-transform: uppercase; }
+    .prop-row {
+      display: grid;
+      grid-template-columns: 72px 1fr auto;
+      align-items: center;
+      gap: 6px;
+      font-size: 12px;
+    }
+    .prop-row input[type="range"] { width: 100%; accent-color: var(--accent); }
+    .kf-btn {
+      padding: 2px 6px;
+      font-size: 11px;
+      border-radius: 4px;
+      background: #181b24;
+    }
+    .kf-btn.has-kf { background: var(--warn); color: #000; border-color: var(--warn); font-weight: bold; }
+
+    /* Graph Editor */
+    canvas#graphCanvas {
+      width: 100%;
+      height: 110px;
+      background: #11131a;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      display: block;
+    }
+
+    /* Timeline Bottom Dock */
+    .timeline-dock {
+      height: 215px;
+      background: var(--bg-panel);
+      border-top: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+    }
+    .timeline-toolbar {
+      height: 34px;
+      padding: 0 12px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 12px;
+    }
+    .timeline-scroll {
+      flex: 1;
+      overflow: auto;
+      position: relative;
+      background: #12141c;
+    }
+    .timeline-content {
+      position: relative;
+      min-height: 100%;
+    }
+    .ruler {
+      height: 24px;
+      background: #1a1e29;
+      border-bottom: 1px solid var(--border);
+      position: sticky;
+      top: 0;
+      z-index: 5;
+      cursor: ew-resize;
+    }
+    .track-row {
+      height: 32px;
+      border-bottom: 1px solid #1f2433;
+      position: relative;
+      display: flex;
+      align-items: center;
+    }
+    .track-label {
+      position: sticky;
+      left: 0;
+      width: 130px;
+      height: 100%;
+      background: #181b24;
+      border-right: 1px solid var(--border);
+      padding: 0 8px;
+      font-size: 11px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      z-index: 4;
+      flex-shrink: 0;
+    }
+    .track-lane {
+      position: relative;
+      height: 100%;
+      flex: 1;
+    }
+    .clip-bar {
+      position: absolute;
+      top: 4px;
+      height: 24px;
+      border-radius: 4px;
+      background: rgba(99, 102, 241, 0.35);
+      border: 1px solid var(--accent);
+      font-size: 10px;
+      padding: 0 6px;
+      display: flex;
+      align-items: center;
+      overflow: hidden;
+      white-space: nowrap;
+      cursor: move;
+    }
+    .clip-bar.audio {
+      background: rgba(16, 185, 129, 0.28);
+      border-color: var(--accent-2);
+    }
+    .kf-diamond {
+      position: absolute;
+      top: 10px;
+      width: 10px;
+      height: 10px;
+      background: var(--warn);
+      transform: translateX(-5px) rotate(45deg);
+      border: 1px solid #000;
+      cursor: pointer;
+      z-index: 3;
+    }
+    .sync-marker {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      width: 1px;
+      background: rgba(16, 185, 129, 0.55);
+      pointer-events: none;
+      z-index: 2;
+    }
+    .playhead {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      width: 2px;
+      background: var(--danger);
+      pointer-events: none;
+      z-index: 10;
+    }
+    .playhead::before {
+      content: "";
+      position: absolute;
+      top: 0;
+      left: -5px;
+      border-left: 6px solid transparent;
+      border-right: 6px solid transparent;
+      border-top: 8px solid var(--danger);
+    }
+  </style>
+</head>
+<body>
+
+<header>
+  <div class="brand">🎬 StudioFlow <span>GitHub Edition</span></div>
+  <div class="toolbar">
+    <label class="button"><button type="button" onclick="document.getElementById('imgInput').click()">+ Image / Overlay</button></label>
+    <input type="file" id="imgInput" accept="image/*" multiple />
+
+    <button type="button" onclick="addTextLayer()">+ Text Layer</button>
+
+    <label class="button"><button type="button" onclick="document.getElementById('audioInput').click()">+ Music / SFX</button></label>
+    <input type="file" id="audioInput" accept="audio/*" multiple />
+
+    <select id="resSelect" onchange="changeResolution()">
+      <option value="1280x720">1280×720 (16:9)</option>
+      <option value="1920x1080">1920×1080 (16:9)</option>
+      <option value="1080x1920">1080×1920 (9:16 Shorts)</option>
+      <option value="1080x1080">1080×1080 (1:1 Square)</option>
+    </select>
+
+    <label style="font-size:12px;color:var(--muted)">Duration (s):
+      <input type="number" id="totalDurInput" value="10" min="1" max="300" style="width:58px" onchange="updateTotalDuration()" />
+    </label>
+
+    <button type="button" class="success" id="exportBtn" onclick="exportVideo()">⬇ Export Video</button>
+  </div>
+</header>
+
+<div class="workspace">
+  <!-- Left: Layers & Audio Tracks -->
+  <div class="panel">
+    <div class="panel-header">
+      <span>Layers & Audio</span>
+      <span id="layerCount" style="color:var(--text)">0</span>
+    </div>
+    <div class="panel-body" id="layerList"></div>
+  </div>
+
+  <!-- Center: Canvas Preview -->
+  <div class="viewport">
+    <div class="canvas-wrap">
+      <canvas id="previewCanvas" width="1280" height="720"></canvas>
+    </div>
+    <div class="transport">
+      <button type="button" onclick="seekTo(0)">⏮</button>
+      <button type="button" class="primary" id="playBtn" onclick="togglePlay()">▶ Play</button>
+      <button type="button" onclick="addSyncMarker()" title="Drop beat/sync marker at current time">📍 Sync Marker</button>
+      <div class="timecode" id="timeDisplay">00.00s / 10.00s</div>
+    </div>
+  </div>
+
+  <!-- Right: Inspector, Keyframes & Graph -->
+  <div class="panel right">
+    <div class="panel-header">
+      <span>Inspector & Graph</span>
+      <button type="button" class="danger" style="padding:2px 6px;font-size:10px" onclick="deleteSelected()">Delete</button>
+    </div>
+    <div class="panel-body" id="inspectorBody">
+      <div style="color:var(--muted);font-size:12px;text-align:center;margin-top:30px;">
+        Add an image, overlay, text, or audio file to start editing.
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Bottom: Multi-Track Timeline -->
+<div class="timeline-dock">
+  <div class="timeline-toolbar">
+    <div>
+      <strong>Timeline</strong>
+      <span style="color:var(--muted);margin-left:8px;">Click ruler to scrub • Drag bars to shift timing • ◆ = Keyframe</span>
+    </div>
+    <div style="display:flex;gap:8px;align-items:center;">
+      <button type="button" onclick="snapToMarker()">🧲 Snap Layer to Nearest Sync Marker</button>
+      <label style="color:var(--muted)">Zoom:
+        <input type="range" id="zoomSlider" min="40" max="200" value="90" oninput="renderTimeline()" />
+      </label>
+    </div>
+  </div>
+  <div class="timeline-scroll" id="timelineScroll">
+    <div class="timeline-content" id="timelineContent">
+      <div class="ruler" id="timelineRuler"></div>
+      <div id="tracksContainer"></div>
+      <div class="playhead" id="playhead" style="left:130px;"></div>
+    </div>
+  </div>
+</div>
+
+<script>
+  // --- Core State ---
+  const state = {
+    width: 1280,
+    height: 720,
+    duration: 10,
+    currentTime: 0,
+    playing: false,
+    exporting: false,
+    layers: [],      // Unlimited image/text overlay layers
+    audioTracks: [], // Unlimited music/SFX tracks
+    syncMarkers: [], // Timestamps for beat/audio syncing
+    selectedId: null,
+    selectedType: null, // 'layer' | 'audio'
+    bgColor: '#000000'
+  };
+
+  const canvas = document.getElementById('previewCanvas');
+  const ctx = canvas.getContext('2d');
+  let audioCtx = null;
+  let activeAudioNodes = [];
+  let lastFrameWallTime = 0;
+
+  // --- Easing Functions for Keyframes & Graph ---
+  const EASINGS = {
+    linear: t => t,
+    easeIn: t => t * t * t,
+    easeOut: t => 1 - Math.pow(1 - t, 3),
+    easeInOut: t => t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2,
+    bounce: t => {
+      const n1 = 7.5625, d1 = 2.75;
+      if (t < 1 / d1) return n1 * t * t;
+      if (t < 2 / d1) return n1 * (t -= 1.5 / d1) * t + 0.75;
+      if (t < 2.5 / d1) return n1 * (t -= 2.25 / d1) * t + 0.9375;
+      return n1 * (t -= 2.625 / d1) * t + 0.984375;
+    }
+  };
+
+  function uid() {
+    return Math.random().toString(36).slice(2, 9);
+  }
+
+  // --- File Uploads ---
+  document.getElementById('imgInput').addEventListener('change', (e) => {
+    Array.from(e.target.files).forEach((file, idx) => {
+      const url = URL.createObjectURL(file);
+      const img = new Image();
+      img.onload = () => {
+        const fitScale = Math.min(
+          (state.width * 0.7) / img.width,
+          (state.height * 0.7) / img.height,
+          1
+        );
+        const layer = {
+          id: uid(),
+          type: 'image',
+          name: file.name,
+          img,
+          start: Math.min(state.currentTime + idx * 0.5, state.duration - 1),
+          duration: Math.min(4, state.duration),
+          transitionIn: 'fade',
+          transitionOut: 'none',
+          transDur: 0.6,
+          easing: 'easeInOut',
+          props: {
+            x: state.width / 2,
+            y: state.height / 2,
+            scale: Number(fitScale.toFixed(2)),
+            rotation: 0,
+            opacity: 1
+          },
+          keyframes: { x: [], y: [], scale: [], rotation: [], opacity: [] }
+        };
+        state.layers.push(layer);
+        selectItem(layer.id, 'layer');
+      };
+      img.src = url;
+    });
+    e.target.value = '';
+  });
+
+  function addTextLayer() {
+    const layer = {
+      id: uid(),
+      type: 'text',
+      name: 'Title Overlay',
+      text: 'YOUR TEXT HERE',
+      color: '#ffffff',
+      fontSize: 64,
+      start: state.currentTime,
+      duration: Math.min(4, state.duration - state.currentTime || 4),
+      transitionIn: 'slideUp',
+      transitionOut: 'fade',
+      transDur: 0.5,
+      easing: 'easeOut',
+      props: {
+        x: state.width / 2,
+        y: state.height / 2,
+        scale: 1,
+        rotation: 0,
+        opacity: 1
+      },
+      keyframes: { x: [], y: [], scale: [], rotation: [], opacity: [] }
+    };
+    state.layers.push(layer);
+    selectItem(layer.id, 'layer');
+  }
+
+  document.getElementById('audioInput').addEventListener('change', async (e) => {
+    if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    for (const file of e.target.files) {
+      const arrayBuf = await file.arrayBuffer();
+      const audioBuffer = await audioCtx.decodeAudioData(arrayBuf);
+      const track = {
+        id: uid(),
+        name: file.name,
+        buffer: audioBuffer,
+        start: state.currentTime,
+        offset: 0,
+        duration: Math.min(audioBuffer.duration, state.duration),
+        volume: 0.85
+      };
+      state.audioTracks.push(track);
+      selectItem(track.id, 'audio');
+    }
+    e.target.value = '';
+  });
+
+  // --- Keyframe Interpolation ---
+  function getPropValue(layer, prop, localTime) {
+    const kfs = layer.keyframes[prop];
+    if (!kfs || kfs.length === 0) return layer.props[prop];
+    const sorted = [...kfs].sort((a, b) => a.t - b.t);
+    if (localTime <= sorted[0].t) return sorted[0].v;
+    if (localTime >= sorted[sorted.length - 1].t) return sorted[sorted.length - 1].v;
+
+    for (let i = 0; i < sorted.length - 1; i++) {
+      const k1 = sorted[i];
+      const k2 = sorted[i + 1];
+      if (localTime >= k1.t && localTime <= k2.t) {
+        const rawT = (localTime - k1.t) / (k2.t - k1.t || 0.0001);
+        const easeFn = EASINGS[k2.easing || layer.easing || 'linear'] || EASINGS.linear;
+        const eased = easeFn(rawT);
+        return k1.v + (k2.v - k1.v) * eased;
+      }
+    }
+    return layer.props[prop];
+  }
+
+  function toggleKeyframe(prop) {
+    const layer = getSelectedLayer();
+    if (!layer) return;
+    const localT = Number(Math.max(0, Math.min(layer.duration, state.currentTime - layer.start)).toFixed(2));
+    const list = layer.keyframes[prop];
+    const existingIdx = list.findIndex(k => Math.abs(k.t - localT) < 0.08);
+    if (existingIdx >= 0) {
+      list.splice(existingIdx, 1);
+    } else {
+      list.push({ t: localT, v: layer.props[prop], easing: layer.easing });
+    }
+    renderAll();
+  }
+
+  // --- Canvas Rendering & Transitions ---
+  function renderFrame() {
+    ctx.fillStyle = state.bgColor;
+    ctx.fillRect(0, 0, state.width, state.height);
+
+    for (const layer of state.layers) {
+      const localT = state.currentTime - layer.start;
+      if (localT < 0 || localT > layer.duration) continue;
+
+      let x = getPropValue(layer, 'x', localT);
+      let y = getPropValue(layer, 'y', localT);
+      let scale = getPropValue(layer, 'scale', localT);
+      let rotation = getPropValue(layer, 'rotation', localT);
+      let opacity = getPropValue(layer, 'opacity', localT);
+
+      // Apply Video Transitions (In & Out)
+      const td = Math.min(layer.transDur, layer.duration / 2);
+      let wipeProgress = 1;
+
+      if (td > 0 && localT < td) {
+        const p = EASINGS.easeOut(localT / td);
+        if (layer.transitionIn === 'fade') opacity *= p;
+        if (layer.transitionIn === 'slideLeft') x += (1 - p) * state.width * 0.5;
+        if (layer.transitionIn === 'slideUp') y += (1 - p) * state.height * 0.4;
+        if (layer.transitionIn === 'zoom') scale *= (0.2 + 0.8 * p);
+        if (layer.transitionIn === 'wipe') wipeProgress = p;
+      }
+
+      const rem = layer.duration - localT;
+      if (td > 0 && rem < td) {
+        const p = EASINGS.easeIn(rem / td);
+        if (layer.transitionOut === 'fade') opacity *= p;
+        if (layer.transitionOut === 'slideLeft') x -= (1 - p) * state.width * 0.5;
+        if (layer.transitionOut === 'zoom') scale *= p;
+      }
+
+      ctx.save();
+      ctx.globalAlpha = Math.max(0, Math.min(1, opacity));
+
+      if (wipeProgress < 1) {
+        ctx.beginPath();
+        ctx.rect(0, 0, state.width * wipeProgress, state.height);
+        ctx.clip();
+      }
+
+      ctx.translate(x, y);
+      ctx.rotate((rotation * Math.PI) / 180);
+      ctx.scale(scale, scale);
+
+      if (layer.type === 'image' && layer.img) {
+        ctx.drawImage(layer.img, -layer.img.width / 2, -layer.img.height / 2);
+      } else if (layer.type === 'text') {
+        ctx.font = `bold ${layer.fontSize}px system-ui, sans-serif`;
+        ctx.fillStyle = layer.color;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.shadowColor = 'rgba(0,0,0,0.75)';
+        ctx.shadowBlur = 12;
+        ctx.fillText(layer.text, 0, 0);
+      }
+
+      // Selection bounding outline (hidden during video export)
+      if (!state.exporting && state.selectedType === 'layer' && state.selectedId === layer.id) {
+        ctx.strokeStyle = '#6366f1';
+        ctx.lineWidth = 3 / Math.max(scale, 0.2);
+        const w = layer.type === 'image' ? layer.img.width : ctx.measureText(layer.text).width + 40;
+        const h = layer.type === 'image' ? layer.img.height : layer.fontSize + 24;
+        ctx.strokeRect(-w / 2, -h / 2, w, h);
+      }
+
+      ctx.restore();
+    }
+  }
+
+  // --- Audio Playback & Export Routing ---
+  function stopAllAudio() {
+    activeAudioNodes.forEach(node => {
+      try { node.stop(); } catch (_) {}
+    });
+    activeAudioNodes = [];
+  }
+
+  function scheduleAudioFrom(time, destinationNode) {
+    stopAllAudio();
+    if (!audioCtx && state.audioTracks.length > 0) {
+      audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    }
+    if (!audioCtx) return;
+    if (audioCtx.state === 'suspended') audioCtx.resume();
+
+    const now = audioCtx.currentTime;
+    for (const track of state.audioTracks) {
+      const trackEnd = track.start + track.duration;
+      if (time >= trackEnd) continue;
+
+      const src = audioCtx.createBufferSource();
+      src.buffer = track.buffer;
+
+      const gain = audioCtx.createGain();
+      gain.gain.value = track.volume;
+      src.connect(gain);
+      gain.connect(destinationNode || audioCtx.destination);
+
+      if (time <= track.start) {
+        const delay = track.start - time;
+        src.start(now + delay, track.offset, track.duration);
+      } else {
+        const elapsedInTrack = time - track.start;
+        src.start(now, track.offset + elapsedInTrack, track.duration - elapsedInTrack);
+      }
+      activeAudioNodes.push(src);
+    }
+  }
+
+  // --- Playback Loop ---
+  function togglePlay() {
+    if (state.exporting) return;
+    state.playing = !state.playing;
+    document.getElementById('playBtn').textContent = state.playing ? '⏸ Pause' : '▶ Play';
+
+    if (state.playing) {
+      if (state.currentTime >= state.duration) state.currentTime = 0;
+      lastFrameWallTime = performance.now();
+      scheduleAudioFrom(state.currentTime);
+      requestAnimationFrame(tick);
+    } else {
+      stopAllAudio();
+    }
+  }
+
+  function tick(now) {
+    if (!state.playing) return;
+    const dt = (now - lastFrameWallTime) / 1000;
+    lastFrameWallTime = now;
+    state.currentTime += dt;
+
+    if (state.currentTime >= state.duration) {
+      state.currentTime = state.duration;
+      state.playing = false;
+      stopAllAudio();
+      document.getElementById('playBtn').textContent = '▶ Play';
+      updateTimeUI();
+      renderFrame();
+      return;
+    }
+
+    syncPropsToCurrentTime();
+    updateTimeUI();
+    renderFrame();
+    requestAnimationFrame(tick);
+  }
+
+  function seekTo(t) {
+    state.currentTime = Math.max(0, Math.min(state.duration, t));
+    syncPropsToCurrentTime();
+    updateTimeUI();
+    renderFrame();
+    renderInspector();
+    if (state.playing) scheduleAudioFrom(state.currentTime);
+  }
+
+  function syncPropsToCurrentTime() {
+    const layer = getSelectedLayer();
+    if (!layer) return;
+    const localT = state.currentTime - layer.start;
+    ['x', 'y', 'scale', 'rotation', 'opacity'].forEach(p => {
+      if (layer.keyframes[p].length > 0) {
+        layer.props[p] = Number(getPropValue(layer, p, localT).toFixed(2));
+      }
+    });
+  }
+
+  // --- Video Export (Canvas + Web Audio -> MediaRecorder) ---
+  async function exportVideo() {
+    if (state.exporting) return;
+    state.playing = false;
+    stopAllAudio();
+    state.exporting = true;
+    state.currentTime = 0;
+
+    const btn = document.getElementById('exportBtn');
+    btn.textContent = '⏳ Rendering...';
+    btn.disabled = true;
+
+    const canvasStream = canvas.captureStream(30);
+    let combinedStream = canvasStream;
+
+    if (state.audioTracks.length > 0) {
+      if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      const dest = audioCtx.createMediaStreamDestination();
+      scheduleAudioFrom(0, dest);
+      const audioTrack = dest.stream.getAudioTracks()[0];
+      if (audioTrack) combinedStream.addTrack(audioTrack);
+    }
+
+    const mimeTypes = [
+      'video/webm;codecs=vp9,opus',
+      'video/webm;codecs=vp8,opus',
+      'video/webm',
+      'video/mp4'
+    ];
+    const mimeType = mimeTypes.find(m => MediaRecorder.isTypeSupported(m)) || '';
+    const recorder = new MediaRecorder(combinedStream, mimeType ? { mimeType, videoBitsPerSecond: 6000000 } : {});
+    const chunks = [];
+
+    recorder.ondataavailable = e => { if (e.data.size > 0) chunks.push(e.data); };
+    recorder.onstop = () => {
+      stopAllAudio();
+      const ext = mimeType.includes('mp4') ? 'mp4' : 'webm';
+      const blob = new Blob(chunks, { type: mimeType || 'video/webm' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `studioflow-export.${ext}`;
+      a.click();
+      URL.revokeObjectURL(url);
+
+      state.exporting = false;
+      btn.textContent = '⬇ Export Video';
+      btn.disabled = false;
+      renderFrame();
+    };
+
+    recorder.start(250);
+    const startWall = performance.now();
+
+    function exportLoop(now) {
+      const elapsed = (now - startWall) / 1000;
+      state.currentTime = Math.min(elapsed, state.duration);
+      updateTimeUI();
+      renderFrame();
+
+      if (elapsed < state.duration) {
+        requestAnimationFrame(exportLoop);
+      } else {
+        recorder.stop();
+      }
+    }
+    requestAnimationFrame(exportLoop);
+  }
+
+  // --- Sync Markers ---
+  function addSyncMarker() {
+    state.syncMarkers.push(Number(state.currentTime.toFixed(2)));
+    renderTimeline();
+  }
+
+  function snapToMarker() {
+    const item = getSelectedLayer() || getSelectedAudio();
+    if (!item || state.syncMarkers.length === 0) return;
+    let nearest = state.syncMarkers[0];
+    for (const m of state.syncMarkers) {
+      if (Math.abs(m - state.currentTime) < Math.abs(nearest - state.currentTime)) nearest = m;
+    }
+    item.start = nearest;
+    renderAll();
+  }
+
+  // --- Canvas Direct Dragging ---
+  let draggingCanvas = false;
+  let dragOffset = { x: 0, y: 0 };
+
+  canvas.addEventListener('mousedown', e => {
+    const layer = getSelectedLayer();
+    if (!layer) return;
+    const rect = canvas.getBoundingClientRect();
+    const scaleX = state.width / rect.width;
+    const scaleY = state.height / rect.height;
+    const cx = (e.clientX - rect.left) * scaleX;
+    const cy = (e.clientY - rect.top) * scaleY;
+    draggingCanvas = true;
+    dragOffset = { x: cx - layer.props.x, y: cy - layer.props.y };
+  });
+
+  window.addEventListener('mousemove', e => {
+    if (!draggingCanvas) return;
+    const layer = getSelectedLayer();
+    if (!layer) return;
+    const rect = canvas.getBoundingClientRect();
+    const scaleX = state.width / rect.width;
+    const scaleY = state.height / rect.height;
+    layer.props.x = Math.round((e.clientX - rect.left) * scaleX - dragOffset.x);
+    layer.props.y = Math.round((e.clientY - rect.top) * scaleY - dragOffset.y);
+    updateKeyframeIfActive(layer, 'x', layer.props.x);
+    updateKeyframeIfActive(layer, 'y', layer.props.y);
+    renderFrame();
+    renderInspector();
+  });
+
+  window.addEventListener('mouseup', () => { draggingCanvas = false; });
+
+  function updateKeyframeIfActive(layer, prop, val) {
+    const localT = Number((state.currentTime - layer.start).toFixed(2));
+    const kf = layer.keyframes[prop].find(k => Math.abs(k.t - localT) < 0.08);
+    if (kf) kf.v = val;
+  }
+
+  // --- Selection & UI Rendering ---
+  function getSelectedLayer() {
+    return state.selectedType === 'layer' ? state.layers.find(l => l.id === state.selectedId) : null;
+  }
+  function getSelectedAudio() {
+    return state.selectedType === 'audio' ? state.audioTracks.find(a => a.id === state.selectedId) : null;
+  }
+
+  function selectItem(id, type) {
+    state.selectedId = id;
+    state.selectedType = type;
+    renderAll();
+  }
+
+  function moveLayer(idx, dir) {
+    const target = idx + dir;
+    if (target < 0 || target >= state.layers.length) return;
+    const [item] = state.layers.splice(idx, 1);
+    state.layers.splice(target, 0, item);
+    renderAll();
+  }
+
+  function deleteSelected() {
+    if (state.selectedType === 'layer') {
+      state.layers = state.layers.filter(l => l.id !== state.selectedId);
+    } else if (state.selectedType === 'audio') {
+      state.audioTracks = state.audioTracks.filter(a => a.id !== state.selectedId);
+    }
+    state.selectedId = null;
+    state.selectedType = null;
+    renderAll();
+  }
+
+  function renderLayerList() {
+    const list = document.getElementById('layerList');
+    document.getElementById('layerCount').textContent = state.layers.length + state.audioTracks.length;
+    list.innerHTML = '';
+
+    // Render top-most layer first
+    [...state.layers].reverse().forEach((layer, revIdx) => {
+      const actualIdx = state.layers.length - 1 - revIdx;
+      const div = document.createElement('div');
+      div.className = 'layer-item' + (state.selectedId === layer.id ? ' active' : '');
+      div.onclick = () => selectItem(layer.id, 'layer');
+      div.innerHTML = `
+        <div class="layer-meta">
+          <div class="layer-title">${layer.type === 'image' ? '🖼' : '🔤'} ${layer.name}</div>
+          <div class="layer-sub">${layer.start.toFixed(1)}s → ${(layer.start + layer.duration).toFixed(1)}s</div>
+        </div>
+        <div class="layer-btns" onclick="event.stopPropagation()">
+          <button onclick="moveLayer(${actualIdx}, 1)">▲</button>
+          <button onclick="moveLayer(${actualIdx}, -1)">▼</button>
+        </div>
+      `;
+      list.appendChild(div);
+    });
+
+    state.audioTracks.forEach(track => {
+      const div = document.createElement('div');
+      div.className = 'layer-item' + (state.selectedId === track.id ? ' active' : '');
+      div.onclick = () => selectItem(track.id, 'audio');
+      div.innerHTML = `
+        <div class="layer-meta">
+          <div class="layer-title">🎵 ${track.name}</div>
+          <div class="layer-sub">Start: ${track.start.toFixed(1)}s • Vol: ${Math.round(track.volume * 100)}%</div>
+        </div>
+      `;
+      list.appendChild(div);
+    });
+  }
+
+  function renderInspector() {
+    const body = document.getElementById('inspectorBody');
+    const layer = getSelectedLayer();
+    const audio = getSelectedAudio();
+
+    if (audio) {
+      body.innerHTML = `
+        <div class="prop-group">
+          <h4>Audio Track Settings</h4>
+          <div class="prop-row">
+            <span>Start (s)</span>
+            <input type="number" step="0.1" value="${audio.start}" onchange="updateAudioProp('start', +this.value)" />
+            <span></span>
+          </div>
+          <div class="prop-row">
+            <span>Trim In (s)</span>
+            <input type="number" step="0.1" min="0" value="${audio.offset}" onchange="updateAudioProp('offset', +this.value)" />
+            <span></span>
+          </div>
+          <div class="prop-row">
+            <span>Duration</span>
+            <input type="number" step="0.1" min="0.2" value="${audio.duration.toFixed(2)}" onchange="updateAudioProp('duration', +this.value)" />
+            <span></span>
+          </div>
+          <div class="prop-row">
+            <span>Volume</span>
+            <input type="range" min="0" max="1.5" step="0.05" value="${audio.volume}" oninput="updateAudioProp('volume', +this.value)" />
+            <span>${Math.round(audio.volume * 100)}%</span>
+          </div>
+        </div>
+      `;
+      return;
+    }
+
+    if (!layer) {
+      body.innerHTML = `<div style="color:var(--muted);font-size:12px;text-align:center;margin-top:30px;">Select a layer or audio clip to edit properties, keyframes & transitions.</div>`;
+      return;
+    }
+
+    const localT = Number((state.currentTime - layer.start).toFixed(2));
+    const hasKf = p => layer.keyframes[p].some(k => Math.abs(k.t - localT) < 0.08);
+
+    body.innerHTML = `
+      ${layer.type === 'text' ? `
+      <div class="prop-group">
+        <h4>Text Content</h4>
+        <input type="text" value="${layer.text}" oninput="updateLayerMeta('text', this.value)" />
+        <div class="prop-row">
+          <span>Color</span>
+          <input type="color" value="${layer.color}" oninput="updateLayerMeta('color', this.value)" />
+          <span></span>
+        </div>
+      </div>` : ''}
+
+      <div class="prop-group">
+        <h4>Transform & Keyframes (◆)</h4>
+        ${renderSliderRow('X Pos', 'x', -500, state.width + 500, 1, layer.props.x, hasKf('x'))}
+        ${renderSliderRow('Y Pos', 'y', -500, state.height + 500, 1, layer.props.y, hasKf('y'))}${renderSliderRow('Scale', 'scale', 0.05, 4, 0.05, layer.props.scale, hasKf('scale'))}
+        ${renderSliderRow('Rotate', 'rotation', -360, 360, 1, layer.props.rotation, hasKf('rotation'))}${renderSliderRow('Opacity', 'opacity', 0, 1, 0.02, layer.props.opacity, hasKf('opacity'))}
+      </div>
+
+      <div class="prop-group">
+        <h4>Keyframe Graph / Easing Curve</h4>
+        <select onchange="updateLayerMeta('easing', this.value)">
+          ${Object.keys(EASINGS).map(k => `<option value="${k}" ${layer.easing === k ? 'selected' : ''}>Curve: ${k}</option>`).join('')}
+        </select>
+        <canvas id="graphCanvas" width="260" height="110"></canvas>
+      </div>
+
+      <div class="prop-group">
+        <h4>Video Transitions</h4>
+        <div class="prop-row">
+          <span>In</span>
+          <select onchange="updateLayerMeta('transitionIn', this.value)">
+            ${['none','fade','slideLeft','slideUp','zoom','wipe'].map(t => `<option value="${t}" ${layer.transitionIn === t ? 'selected' : ''}>${t}</option>`).join('')}
+          </select>
+          <span></span>
+        </div>
+        <div class="prop-row">
+          <span>Out</span>
+          <select onchange="updateLayerMeta('transitionOut', this.value)">
+            ${['none','fade','slideLeft','zoom'].map(t => `<option value="${t}" ${layer.transitionOut === t ? 'selected' : ''}>${t}</option>`).join('')}
+          </select>
+          <span></span>
+        </div>
+        <div class="prop-row">
+          <span>Trans Dur</span>
+          <input type="number" step="0.1" min="0" max="5" value="${layer.transDur}" onchange="updateLayerMeta('transDur', +this.value)" />
+          <span>s</span>
+        </div>
+      </div>
+    `;
+    drawGraphCurve(layer.easing);
+  }
+
+  function renderSliderRow(label, prop, min, max, step, val, activeKf) {
+    return `
+      <div class="prop-row">
+        <span>${label}</span>
+        <input type="range" min="${min}" max="${max}" step="${step}" value="${val}" oninput="updateTransformProp('${prop}', +this.value)" />
+        <button type="button" class="kf-btn ${activeKf ? 'has-kf' : ''}" onclick="toggleKeyframe('${prop}')" title="Toggle Keyframe">◆</button>
+      </div>
+    `;
+  }
+
+  function drawGraphCurve(easingName) {
+    const gc = document.getElementById('graphCanvas');
+    if (!gc) return;
+    const gctx = gc.getContext('2d');
+    const w = gc.width, h = gc.height, pad = 16;
+    gctx.clearRect(0, 0, w, h);
+
+    // Grid
+    gctx.strokeStyle = '#222634';
+    gctx.lineWidth = 1;
+    for (let i = 0; i <= 4; i++) {
+      const y = pad + ((h - pad * 2) * i) / 4;
+      gctx.beginPath(); gctx.moveTo(pad, y); gctx.lineTo(w - pad, y); gctx.stroke();
+    }
+
+    // Easing Curve
+    const fn = EASINGS[easingName] || EASINGS.linear;
+    gctx.strokeStyle = '#10b981';
+    gctx.lineWidth = 2.5;
+    gctx.beginPath();
+    for (let i = 0; i <= 60; i++) {
+      const t = i / 60;
+      const v = fn(t);
+      const px = pad + t * (w - pad * 2);
+      const py = (h - pad) - v * (h - pad * 2);
+      if (i === 0) gctx.moveTo(px, py);
+      else gctx.lineTo(px, py);
+    }
+    gctx.stroke();
+  }
+
+  function updateTransformProp(prop, val) {
+    const layer = getSelectedLayer();
+    if (!layer) return;
+    layer.props[prop] = val;
+    updateKeyframeIfActive(layer, prop, val);
+    renderFrame();
+  }
+
+  function updateLayerMeta(key, val) {
+    const layer = getSelectedLayer();
+    if (!layer) return;
+    layer[key] = val;
+    if (key === 'easing') {
+      Object.values(layer.keyframes).forEach(list => list.forEach(k => k.easing = val));
+      drawGraphCurve(val);
+    }
+    renderFrame();
+    renderTimeline();
+  }
+
+  function updateAudioProp(key, val) {
+    const audio = getSelectedAudio();
+    if (!audio) return;
+    audio[key] = val;
+    renderAll();
+  }
+
+  // --- Timeline Rendering & Scrubbing ---
+  function renderTimeline() {
+    const pxPerSec = Number(document.getElementById('zoomSlider').value);
+    const totalWidth = 130 + state.duration * pxPerSec + 60;
+    const content = document.getElementById('timelineContent');
+    content.style.width = totalWidth + 'px';
+
+    // Ruler ticks
+    const ruler = document.getElementById('timelineRuler');
+    ruler.innerHTML = '';
+    for (let s = 0; s <= state.duration; s++) {
+      const tick = document.createElement('div');
+      tick.style.cssText = `position:absolute;left:${130 + s * pxPerSec}px;top:6px;font-size:10px;color:#94a3b8;border-left:1px solid #334155;padding-left:3px;height:18px;`;
+      tick.textContent = s + 's';
+      ruler.appendChild(tick);
+    }
+
+    const container = document.getElementById('tracksContainer');
+    container.innerHTML = '';
+
+    // Sync Markers
+    state.syncMarkers.forEach(m => {
+      const line = document.createElement('div');
+      line.className = 'sync-marker';
+      line.style.left = (130 + m * pxPerSec) + 'px';
+      container.appendChild(line);
+    });
+
+    // Visual Layer Tracks
+    state.layers.forEach(layer => {
+      const row = document.createElement('div');
+      row.className = 'track-row';
+      row.innerHTML = `<div class="track-label"><span>${layer.name}</span></div><div class="track-lane"></div>`;
+      const lane = row.querySelector('.track-lane');
+
+      const bar = document.createElement('div');
+      bar.className = 'clip-bar';
+      bar.style.left = (layer.start * pxPerSec) + 'px';
+      bar.style.width = Math.max(16, layer.duration * pxPerSec) + 'px';
+      bar.textContent = `${layer.name} [${layer.transitionIn}]`; makeClipDraggable(bar, layer, pxPerSec, 'layer');  // Render Keyframe Diamonds on Track const allTimes = new Set(); Object.values(layer.keyframes).forEach(arr => arr.forEach(k => allTimes.add(k.t))); allTimes.forEach(kt => { const d = document.createElement('div'); d.className = 'kf-diamond'; d.style.left = ((layer.start + kt) * pxPerSec) + 'px'; d.title = `Keyframe @ ${(layer.start + kt).toFixed(2)}s`;
+        d.onclick = e => { e.stopPropagation(); seekTo(layer.start + kt); };
+        lane.appendChild(d);
+      });
+
+      lane.appendChild(bar);
+      container.appendChild(row);
+    });
+
+    // Audio Tracks
+    state.audioTracks.forEach(track => {
+      const row = document.createElement('div');
+      row.className = 'track-row';
+      row.innerHTML = `<div class="track-label"><span>🎵 ${track.name}</span></div><div class="track-lane"></div>`;
+      const lane = row.querySelector('.track-lane');
+
+      const bar = document.createElement('div');
+      bar.className = 'clip-bar audio';
+      bar.style.left = (track.start * pxPerSec) + 'px';
+      bar.style.width = Math.max(16, track.duration * pxPerSec) + 'px';
+      bar.textContent = track.name;
+      makeClipDraggable(bar, track, pxPerSec, 'audio');
+
+      lane.appendChild(bar);
+      container.appendChild(row);
+    });
+
+    updateTimeUI();
+  }
+
+  function makeClipDraggable(el, item, pxPerSec, type) {
+    el.addEventListener('mousedown', e => {
+      e.stopPropagation();
+      selectItem(item.id, type);
+      const startX = e.clientX;
+      const origStart = item.start;
+      const onMove = ev => {
+        const deltaSec = (ev.clientX - startX) / pxPerSec;
+        item.start = Math.max(0, Number((origStart + deltaSec).toFixed(2)));
+        renderTimeline();
+        renderFrame();
+      };
+      const onUp = () => {
+        window.removeEventListener('mousemove', onMove);
+        window.removeEventListener('mouseup', onUp);
+      };
+      window.addEventListener('mousemove', onMove);
+      window.addEventListener('mouseup', onUp);
+    });
+  }
+
+  document.getElementById('timelineRuler').addEventListener('mousedown', e => {
+    const pxPerSec = Number(document.getElementById('zoomSlider').value);
+    const scrub = ev => {
+      const rect = document.getElementById('timelineContent').getBoundingClientRect();
+      const x = ev.clientX - rect.left - 130;
+      seekTo(x / pxPerSec);
+    };
+    scrub(e);
+    const up = () => {
+      window.removeEventListener('mousemove', scrub);
+      window.removeEventListener('mouseup', up);
+    };
+    window.addEventListener('mousemove', scrub);
+    window.addEventListener('mouseup', up);
+  });
+
+  function updateTimeUI() {
+    const pxPerSec = Number(document.getElementById('zoomSlider').value);
+    document.getElementById('playhead').style.left = (130 + state.currentTime * pxPerSec) + 'px';
+    document.getElementById('timeDisplay').textContent =
+      `${state.currentTime.toFixed(2)}s / ${state.duration.toFixed(2)}s`;
+  }
+
+  function changeResolution() {
+    const [w, h] = document.getElementById('resSelect').value.split('x').map(Number);
+    state.width = w;
+    state.height = h;
+    canvas.width = w;
+    canvas.height = h;
+    renderFrame();
+  }
+
+  function updateTotalDuration() {
+    state.duration = Math.max(1, Number(document.getElementById('totalDurInput').value) || 10);
+    renderAll();
+  }
+
+  function renderAll() {
+    renderLayerList();
+    renderInspector();
+    renderTimeline();
+    renderFrame();
+  }
+
+  renderAll();
+</script>
+</body>
+</html>
