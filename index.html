@@ -472,6 +472,14 @@
       flex-shrink: 0;
     }
 
+    .hourglass-btn.armed {
+      background: rgba(245, 158, 11, 0.22);
+      border-color: var(--warn);
+      color: #fde68a;
+      font-weight: 700;
+      box-shadow: 0 0 0 1px rgba(245, 158, 11, 0.35);
+    }
+
     .timecode {
       font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
       font-size: 12px;
@@ -541,7 +549,7 @@
 
     .kf-btn {
       padding: 3px 7px;
-      font-size: 11px;
+      font-size: 12px;
       border-radius: 5px;
       background: var(--bg-panel);
     }
@@ -661,14 +669,14 @@
       border-color: var(--accent-2);
     }
 
-    .kf-diamond {
+    .kf-hourglass {
       position: absolute;
-      top: 11px;
-      width: 10px;
-      height: 10px;
-      background: var(--warn);
-      transform: translateX(-5px) rotate(45deg);
-      border: 1px solid #000;
+      top: 7px;
+      font-size: 12px;
+      line-height: 1;
+      color: var(--warn);
+      transform: translateX(-50%);
+      text-shadow: 0 1px 3px rgba(0, 0, 0, 0.9);
       cursor: pointer;
       z-index: 3;
     }
@@ -795,7 +803,7 @@
     <div class="home-hero">
       <div class="hero-text">
         <h1>Create &amp; Sync Your Video</h1>
-        <p>Start a new project with images, unlimited overlays, custom fonts, keyframe curves, transitions, and music—automatically synced and saved whenever you save or export.</p>
+        <p>Start a new project with images, unlimited overlays, custom fonts, ⏳ hourglass auto-keyframes, transitions, and music—saved and synced automatically.</p>
       </div>
       <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
         <select id="newProjectAspect" title="Aspect Ratio">
@@ -868,6 +876,7 @@
         <div class="transport">
           <button type="button" onclick="seekTo(0)">⏮</button>
           <button type="button" class="primary" id="playBtn" onclick="togglePlay()">▶ Play</button>
+          <button type="button" id="hourglassToggleBtn" class="hourglass-btn armed" onclick="toggleAutoHourglass()" title="When ON, grabbing/moving/changing any property drops an ⏳ hourglass keyframe automatically">⏳ Auto: ON</button>
           <button type="button" onclick="addSyncMarker()" title="Drop beat/sync marker">📍 Beat</button>
           <button type="button" onclick="snapToMarker()" title="Snap selected clip to nearest beat marker">🧲 Snap</button>
           <div class="timecode" id="timeDisplay">00.00s / 10.00s</div>
@@ -889,7 +898,7 @@
       <div class="timeline-toolbar">
         <div>
           <strong>Timeline</strong>
-          <span class="hide-xs" style="color:var(--muted);margin-left:6px;">Scrub ruler • Drag clips • ◆ Keyframe</span>
+          <span class="hide-xs" style="color:var(--muted);margin-left:6px;">Scrub ruler • Drag clips or canvas • ⏳ Keyframe</span>
         </div>
         <div style="display:flex;gap:8px;align-items:center;">
           <select id="resSelect" style="padding:3px 6px;font-size:11px;" onchange="changeResolution()">
@@ -915,7 +924,7 @@
     <!-- Mobile Switcher -->
     <nav class="mobile-tabs">
       <button type="button" class="active" id="tabLayers" onclick="setMobilePanel('layers')">🗂 Layers</button>
-      <button type="button" id="tabInspector" onclick="setMobilePanel('inspector')">🎛 Keyframes &amp; FX</button>
+      <button type="button" id="tabInspector" onclick="setMobilePanel('inspector')">⏳ Keyframes &amp; FX</button>
       <button type="button" id="tabTimeline" onclick="setMobilePanel('timeline')">🎞 Timeline</button>
     </nav>
   </section>
@@ -947,7 +956,7 @@
 
     const imageCache = new Map();
     const audioBufferCache = new Map();
-    const customFontRegistry = new Map(); // fontFamilyName -> cssFontString
+    const customFontRegistry = new Map();
 
     let state = createBlankProject('Untitled Video', 1280, 720);
     let savedProjects = loadAllProjects();
@@ -973,6 +982,7 @@
         currentTime: 0,
         playing: false,
         exporting: false,
+        autoHourglass: true,
         layers: [],
         audioTracks: [],
         syncMarkers: [],
@@ -991,6 +1001,19 @@
         return customFontRegistry.get(layer.customFontName);
       }
       return layer.fontFamily || FONT_PRESETS[0].value;
+    }
+
+    function toggleAutoHourglass() {
+      state.autoHourglass = !state.autoHourglass;
+      updateHourglassButtonUI();
+    }
+
+    function updateHourglassButtonUI() {
+      const btn = document.getElementById('hourglassToggleBtn');
+      if (!btn) return;
+      const armed = state.autoHourglass !== false;
+      btn.classList.toggle('armed', armed);
+      btn.textContent = armed ? '⏳ Auto: ON' : '⏳ Auto: OFF';
     }
 
     /* ==================== NAVIGATION & PROJECT SYNC ==================== */
@@ -1017,6 +1040,7 @@
       document.getElementById('projectTitleInput').value = state.title;
       document.getElementById('totalDurInput').value = state.duration;
       document.getElementById('resSelect').value = `${w}x${h}`;
+      updateHourglassButtonUI();
       persistProjectToStorage(false);
       showScreen('editorScreen');
       renderAll();
@@ -1028,6 +1052,7 @@
       state = JSON.parse(JSON.stringify(found));
       state.playing = false;
       state.exporting = false;
+      if (state.autoHourglass === undefined) state.autoHourglass = true;
       stopAllAudio();
 
       state.layers.forEach(layer => {
@@ -1045,6 +1070,7 @@
       canvas.height = state.height;
       document.getElementById('projectTitleInput').value = state.title;
       document.getElementById('totalDurInput').value = state.duration;
+      updateHourglassButtonUI();
       const resOpt = `${state.width}x${state.height}`;
       const resSel = document.getElementById('resSelect');
       if ([...resSel.options].some(o => o.value === resOpt)) resSel.value = resOpt;
@@ -1385,6 +1411,18 @@
       return layer.props[prop];
     }
 
+    function setOrUpdateKeyframe(layer, prop, val) {
+      const localT = Number(Math.max(0, Math.min(layer.duration, state.currentTime - layer.start)).toFixed(2));
+      const list = layer.keyframes[prop];
+      const existing = list.find(k => Math.abs(k.t - localT) < 0.08);
+      if (existing) {
+        existing.v = val;
+        existing.easing = layer.easing;
+      } else {
+        list.push({ t: localT, v: val, easing: layer.easing });
+      }
+    }
+
     function toggleKeyframe(prop) {
       const layer = getSelectedLayer();
       if (!layer) return;
@@ -1682,6 +1720,11 @@
       const pt = getCanvasCoords(e.clientX, e.clientY);
       draggingCanvas = true;
       dragOffset = { x: pt.x - layer.props.x, y: pt.y - layer.props.y };
+
+      if (state.autoHourglass !== false) {
+        setOrUpdateKeyframe(layer, 'x', layer.props.x);
+        setOrUpdateKeyframe(layer, 'y', layer.props.y);
+      }
     });
 
     canvas.addEventListener('pointermove', e => {
@@ -1691,19 +1734,18 @@
       const pt = getCanvasCoords(e.clientX, e.clientY);
       layer.props.x = Math.round(pt.x - dragOffset.x);
       layer.props.y = Math.round(pt.y - dragOffset.y);
-      updateKeyframeIfActive(layer, 'x', layer.props.x);
-      updateKeyframeIfActive(layer, 'y', layer.props.y);
+
+      if (state.autoHourglass !== false) {
+        setOrUpdateKeyframe(layer, 'x', layer.props.x);
+        setOrUpdateKeyframe(layer, 'y', layer.props.y);
+      }
+
       renderFrame();
       renderInspector();
+      renderTimeline();
     });
 
     canvas.addEventListener('pointerup', () => { draggingCanvas = false; });
-
-    function updateKeyframeIfActive(layer, prop, val) {
-      const localT = Number((state.currentTime - layer.start).toFixed(2));
-      const kf = layer.keyframes[prop].find(k => Math.abs(k.t - localT) < 0.08);
-      if (kf) kf.v = val;
-    }
 
     /* ==================== SELECTION & RENDERERS ==================== */
     function getSelectedLayer() {
@@ -1810,7 +1852,7 @@
       }
 
       if (!layer) {
-        body.innerHTML = `<div style="color:var(--muted);font-size:12px;text-align:center;margin-top:24px;">Select an image, text overlay, or audio track to edit size, custom font, keyframes, and transitions.</div>`;
+        body.innerHTML = `<div style="color:var(--muted);font-size:12px;text-align:center;margin-top:24px;">Select an image, text overlay, or audio track to edit size, custom font, ⏳ keyframes, and transitions.</div>`;
         return;
       }
 
@@ -1870,7 +1912,7 @@
         ${textEditHtml}
 
         <div class="prop-group">
-          <h4>Keyframes (◆)</h4>
+          <h4>Hourglass Keyframes (⏳)</h4>
           ${renderSliderRow('X Pos', 'x', -500, state.width + 500, 1, layer.props.x, hasKf('x'))}
           ${renderSliderRow('Y Pos', 'y', -500, state.height + 500, 1, layer.props.y, hasKf('y'))}
           ${renderSliderRow('Scale', 'scale', 0.05, 4, 0.05, layer.props.scale, hasKf('scale'))}
@@ -1917,7 +1959,7 @@
         <div class="prop-row">
           <span>${label}</span>
           <input type="range" min="${min}" max="${max}" step="${step}" value="${val}" oninput="updateTransformProp('${prop}', +this.value)" />
-          <button type="button" class="kf-btn ${activeKf ? 'has-kf' : ''}" onclick="toggleKeyframe('${prop}')">◆</button>
+          <button type="button" class="kf-btn ${activeKf ? 'has-kf' : ''}" onclick="toggleKeyframe('${prop}')" title="Toggle ⏳ Keyframe">⏳</button>
         </div>
       `;
     }
@@ -1955,7 +1997,10 @@
       const layer = getSelectedLayer();
       if (!layer) return;
       layer.props[prop] = val;
-      updateKeyframeIfActive(layer, prop, val);
+      if (state.autoHourglass !== false) {
+        setOrUpdateKeyframe(layer, prop, val);
+        renderTimeline();
+      }
       renderFrame();
     }
 
@@ -2024,11 +2069,13 @@
         const allTimes = new Set();
         Object.values(layer.keyframes).forEach(arr => arr.forEach(k => allTimes.add(k.t)));
         allTimes.forEach(kt => {
-          const d = document.createElement('div');
-          d.className = 'kf-diamond';
-          d.style.left = ((layer.start + kt) * pxPerSec) + 'px';
-          d.onclick = e => { e.stopPropagation(); seekTo(layer.start + kt); };
-          lane.appendChild(d);
+          const hg = document.createElement('div');
+          hg.className = 'kf-hourglass';
+          hg.textContent = '⏳';
+          hg.style.left = ((layer.start + kt) * pxPerSec) + 'px';
+          hg.title = `Keyframe @ ${(layer.start + kt).toFixed(2)}s`;
+          hg.onclick = e => { e.stopPropagation(); seekTo(layer.start + kt); };
+          lane.appendChild(hg);
         });
 
         lane.appendChild(bar);
